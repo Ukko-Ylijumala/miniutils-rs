@@ -48,7 +48,7 @@ default-features = false
 features = ["iptools"]
 ```
 
-Releases are tagged `vX.Y.Z`; use `tag = "v0.3.5"` instead of `version` to pin one exactly.
+Releases are tagged `vX.Y.Z`; use `tag = "v0.3.6"` instead of `version` to pin one exactly.
 
 Requires Rust 1.88 or newer.
 
@@ -80,6 +80,10 @@ Contributions are welcome! Please feel free to submit a Pull Request.
 
 ## Version History
 
+- 0.3.6: Numbers for people, both ways
+    - `Humanize`: a number with a unit prefix in a layout of your choice (`1.5 KiB`, `1.5 kB/s`, `1.27T`, `12.3k`), as a `const`; presets `BYTES_IEC`, `BYTES_SI`, `BYTES_SHORT` and `COUNT`; `Digits::Fixed` / `Digits::Significant`
+    - `Humanize::parse` / `parse_u64` read such a text back, decimal or binary by the layout, the label written loosely
+    - `HumanBytes::to_human` is built on it; a negative value that prints as zero no longer has a sign
 - 0.3.5: testtree past `PATH_MAX`
     - `TreeSpec::create` makes each entry relative to its parent directory's fd (Unix), so trees can be deeper than `PATH_MAX`
     - `TreeSpec::levels(count, dirs, files)` repeats a level, e.g. for a chain of directories

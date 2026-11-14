@@ -23,6 +23,9 @@ or with 'b' or 'byte'. The suffixes are case-insensitive, may be plural
 The number part is parsed exactly as an integer when possible, otherwise as a
 floating-point number (f.ex. "1.5m", "1e3k"). Fractional bytes are truncated.
 
+For decimal multipliers (1k = 1000), counts rather than bytes, or labels of
+your own, see [Humanize::parse_u64](crate::Humanize::parse_u64).
+
 Special cases:
 - singular units, e.g., "1 byte"
 - byte vs b

@@ -7,8 +7,13 @@ A compilation of task-specific utilities for Rust which might not warrant a sepa
 Always available:
 
 - **ToDisplay / ToDebug**: Convenience traits
-- **HumanBytes**: Convert bytes (number) to human readable format, f.ex. `1.5 KiB`
-- **str_to_bytes / str_to_bytes_64**: Convert a size string (`64k`, `1.5 MB`, `2 gigabytes`) to bytes
+- **Humanize**: Numbers with a unit prefix, written and read back: `1.5 KiB`, `1.5 kB/s`, `1.27T`, `12.3k`
+    - one `const` per layout: base 1000 or 1024, the label of each step, the separator, a suffix (`/s`), fixed or significant digits, trailing zeros kept or not
+    - presets `BYTES_IEC`, `BYTES_SI`, `BYTES_SHORT` (as `zfs` prints) and `COUNT`, each a starting point for a layout of your own
+    - `format` / `display` (pads to a width); a value that would round up to a whole step gets the next label (`1.0 MiB`, never `1024.0 KiB`)
+    - `parse` / `parse_u64` read the same layout back, the label written loosely (`1.5k`, `1.5 kib`, `1.5 KiB/s`)
+- **HumanBytes**: Convert bytes (number) to human readable format, f.ex. `1.5 KiB` (a fixed-precision `Humanize`)
+- **str_to_bytes / str_to_bytes_64**: Convert a size string (`64k`, `1.5 MB`, `2 gigabytes`) to bytes, binary multipliers, exact up to `u128`
 - **inject / templater!**: Fill `{}` placeholders of a runtime template string
 - **normalize_path**: Sanitize a path and resolve `.` / `..` without touching the filesystem
 - **num_cpus**: Number of available CPUs
@@ -50,11 +55,16 @@ Requires Rust 1.88 or newer.
 ## Basic Usage
 
 ```rust
-use miniutils::{str_to_bytes_64, HumanBytes};
+use miniutils::{str_to_bytes_64, HumanBytes, Humanize};
 use miniutils::iptools::{collapse_strings, Cidr};
 
 let bs: u64 = str_to_bytes_64("64k").unwrap();                          // 65536
 let size: String = HumanBytes::to_human(1536.0, false, 1).unwrap();     // "1.5 KiB"
+
+const RATE: Humanize = Humanize::BYTES_SI.suffix("/s");
+let rate: String = RATE.format(1500.0);                                 // "1.5 kB/s"
+let hits: String = Humanize::COUNT.format(12_345.0);                    // "12.3k"
+let limit: u64 = Humanize::COUNT.parse_u64("50k").unwrap();             // 50000
 let nets: Vec<Cidr> = collapse_strings(&["10.0.0.0/25", "10.0.0.128/25"], 0); // [10.0.0.0/24]
 ```
 

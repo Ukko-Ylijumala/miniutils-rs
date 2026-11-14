@@ -3,6 +3,7 @@
 #[cfg(feature = "filesystem")]
 mod filesystem;
 mod humanbytes;
+mod humanize;
 #[cfg(feature = "iptools")]
 pub mod iptools;
 #[cfg(feature = "sysinfo")]
@@ -18,6 +19,7 @@ mod testtree;
 #[cfg(feature = "filesystem")]
 pub use filesystem::check_readable_dir;
 pub use humanbytes::HumanBytes;
+pub use humanize::{Base, Digits, Humanize, Humanized};
 #[cfg(feature = "sysinfo")]
 pub use minisysinfo::SysInfo;
 #[cfg(feature = "sysinfo")]

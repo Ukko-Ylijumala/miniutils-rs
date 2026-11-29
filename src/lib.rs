@@ -2,32 +2,55 @@
 
 #[cfg(unix)]
 mod atomicfile;
+mod backoff;
+mod capped;
 #[cfg(feature = "filesystem")]
 mod filesystem;
+mod grouping;
+mod hex;
+pub mod host;
 mod humanbytes;
 mod humanize;
 #[cfg(feature = "iptools")]
 pub mod iptools;
+mod lockfile;
 #[cfg(feature = "sysinfo")]
 mod minisysinfo;
+#[cfg(unix)]
+pub mod osname;
+pub mod procfs;
 #[cfg(feature = "sysinfo")]
 mod procinfo;
+mod rates;
+mod readers;
+mod scratch;
 mod strtobytes;
 #[cfg(feature = "tabulator")]
 mod tabulator;
 #[cfg(feature = "testtree")]
 mod testtree;
+mod text;
+#[cfg(all(unix, feature = "users"))]
+pub mod users;
 
 #[cfg(unix)]
 pub use atomicfile::{staged_pid, write_atomic, AtomicFile};
+pub use backoff::Backoff;
+pub use capped::Capped;
 #[cfg(feature = "filesystem")]
 pub use filesystem::check_readable_dir;
+pub use grouping::{commas, group_digits};
+pub use hex::{from_hex, from_hex_array, hex_digit, to_hex};
 pub use humanbytes::HumanBytes;
 pub use humanize::{Base, Digits, Humanize, Humanized};
+pub use lockfile::{LockFile, Locked};
 #[cfg(feature = "sysinfo")]
 pub use minisysinfo::SysInfo;
 #[cfg(feature = "sysinfo")]
 pub use procinfo::ProcessInfo;
+pub use rates::RateTracker;
+pub use readers::{read_chunks, read_full, try_read_chunks, TapReader};
+pub use scratch::ScratchDir;
 use std::{
     fmt::{Debug, Display, Write},
     path::{Component, Path, PathBuf},
@@ -43,6 +66,7 @@ pub use testtree::{
     Counts, CreateOpts, EntryKind, FileSize, NameFn, Plan, PlannedEntry, Special, SpecialNameFn,
     TreeSpec,
 };
+pub use text::{ellipsize_end, ellipsize_start};
 
 static PLACEHOLDER: &str = "{}";
 static PH_BEG: char = '{';

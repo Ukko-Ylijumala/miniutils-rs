@@ -10,8 +10,8 @@ categories = ["development-tools"]
 keywords = ["utilities"]
 publish = false
 edition = "2021"
-# sysinfo 0.37 requires 1.88 (own code: 1.82, for iter::repeat_n)
-rust-version = "1.88"
+# own code: 1.89, for File::try_lock (sysinfo 0.37 requires 1.88)
+rust-version = "1.89"
 
 [features]
 # Default: everything on (matches the pre-feature-gate crate surface).
@@ -28,6 +28,9 @@ tabulator = ["dep:unicode-width"]
 # synthetic directory trees for tests and benchmarks: TreeSpec (pulls libc
 # for mkfifo; not in default)
 testtree = ["dep:libc"]
+# accounts and groups by name or number, is_root (pulls libc for getpwnam_r
+# and its kin; not in default)
+users = ["dep:libc"]
 
 [dependencies]
 parking_lot = { version = "0.12.5", optional = true }

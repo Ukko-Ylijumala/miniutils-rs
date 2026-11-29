@@ -18,19 +18,32 @@ Always available:
     - a buffered `Write`; dropped without `commit` it leaves the destination as it was and no debris
     - `AtomicFile::replacing` writes as a shell's `>` does: through a symlink, an existing file's permissions and owner kept
     - `commit_unsynced` for files cheap to make again; `staged_pid` tells whose a staging file left by a kill was
+- **LockFile**: A lock file one process holds at a time (`flock`), its holder's pid inside; `try_acquire` says who has it, `acquire` waits
+- **read_chunks / read_full / TapReader**: A stream read to its end a buffer at a time, interrupted reads retried; a reader that shows what goes through it to a closure, for hashing on the way
+- **miniutils::osname**: Non-UTF-8 file names as `str`, losslessly and one to one (Unix): `encode_name` / `decode_name`, `encode_os` / `decode_os` / `decode_path`
+- **miniutils::host**: Who this host is, from `/proc` and `/etc` with std alone: `hostname`, `short_hostname`, `kernel_release`, `OsRelease` (shell-quoted values, `ID_LIKE`), `CpuInfo`; each also below a root directory, for tests
+- **miniutils::procfs**: `status_field` (kB as bytes), `rss_bytes` / `rss_peak_bytes`, `pid_alive`, `comm`, `ProcStat` (a `stat` line, the command name cut safely)
+- **RateTracker**: Per-second rates of cumulative counters between reads, by key: no rate on the first read, after too long a gap or when a counter went backwards
+- **Backoff**: A retry delay doubling up to a ceiling, starting over after a session that lasted, with optional jitter
+- **Capped**: A queue of the last N items, the oldest dropped by `push`
+- **to_hex / from_hex / from_hex_array**: Bytes as hex and back
+- **commas / group_digits**: `1,234,567`, with any separator, negative numbers too
+- **ellipsize_end / ellipsize_start**: Text cut to a number of characters with an `…`
+- **ScratchDir**: A temporary directory of a test's own, removed when dropped
 - **inject / templater!**: Fill `{}` placeholders of a runtime template string
 - **normalize_path**: Sanitize a path and resolve `.` / `..` without touching the filesystem
 - **num_cpus**: Number of available CPUs
 
-Behind cargo features (all but `testtree` enabled by default):
+Behind cargo features (all but `testtree` and `users` enabled by default):
 
 | Feature      | Contents                                                                  |
 |--------------|---------------------------------------------------------------------------|
 | `filesystem` | `check_readable_dir`                                                      |
-| `iptools`    | `miniutils::iptools`: IP/CIDR/range parsing, iteration and CIDR collapsing |
+| `iptools`    | `miniutils::iptools`: IP/CIDR/range parsing, iteration and CIDR collapsing; netmasks, `Cidr::network` / `contains` / `parse_strict` |
 | `sysinfo`    | `SysInfo` and `ProcessInfo` system/process stats, `sysinfo-printer` binary |
-| `tabulator`  | `simple_tabulate` / `tabulate_with_missing` text tables (ANSI and wide-char aware) |
+| `tabulator`  | `simple_tabulate` / `tabulate_aligned` / `tabulate_with_missing` text tables (ANSI and wide-char aware), `strip_sgr`, `visible_len` |
 | `testtree`   | `TreeSpec`: synthetic directory trees for tests and benchmarks - files, symlinks (to files, dirs, dangling, self), hardlinks, FIFOs and sockets, any (also non-UTF-8) names - listed without touching the disk (`plan`) or created in parallel (`create`) |
+| `users`      | `miniutils::users`: accounts and groups by name or number through the C library (`user_by_name`, `user_name`, `group_by_gid`, …), `is_root` (Unix, needs `libc`) |
 
 ## Installation
 

@@ -1,5 +1,7 @@
 // Copyright (c) 2024-2026 Mikko Tanner. All rights reserved.
 
+#[cfg(unix)]
+mod atomicfile;
 #[cfg(feature = "filesystem")]
 mod filesystem;
 mod humanbytes;
@@ -16,6 +18,8 @@ mod tabulator;
 #[cfg(feature = "testtree")]
 mod testtree;
 
+#[cfg(unix)]
+pub use atomicfile::{staged_pid, write_atomic, AtomicFile};
 #[cfg(feature = "filesystem")]
 pub use filesystem::check_readable_dir;
 pub use humanbytes::HumanBytes;

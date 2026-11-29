@@ -14,6 +14,10 @@ Always available:
     - `parse` / `parse_u64` read the same layout back, the label written loosely (`1.5k`, `1.5 kib`, `1.5 KiB/s`)
 - **HumanBytes**: Convert bytes (number) to human readable format, f.ex. `1.5 KiB` (a fixed-precision `Humanize`)
 - **str_to_bytes / str_to_bytes_64**: Convert a size string (`64k`, `1.5 MB`, `2 gigabytes`) to bytes, binary multipliers, exact up to `u128`
+- **AtomicFile / write_atomic**: A file written whole or not at all (Unix): staged beside the destination, synced, renamed over it, the directory synced
+    - a buffered `Write`; dropped without `commit` it leaves the destination as it was and no debris
+    - `AtomicFile::replacing` writes as a shell's `>` does: through a symlink, an existing file's permissions and owner kept
+    - `commit_unsynced` for files cheap to make again; `staged_pid` tells whose a staging file left by a kill was
 - **inject / templater!**: Fill `{}` placeholders of a runtime template string
 - **normalize_path**: Sanitize a path and resolve `.` / `..` without touching the filesystem
 - **num_cpus**: Number of available CPUs

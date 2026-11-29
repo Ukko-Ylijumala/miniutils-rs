@@ -11,11 +11,21 @@ const COL_SEP: &str = " | ";
 /// separator between columns of the line under the header row
 const HDR_SEP: &str = "-+-";
 
+/// Which side of its column a cell's text is on.
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub enum Align {
+    /// Text to the left, padding after it: names, words.
+    #[default]
+    Left,
+    /// Text to the right, padding before it: numbers.
+    Right,
+}
+
 /**
 Remove ANSI SGR escape codes (`ESC [ <digits and ;> m`), f.ex. colors.
 Borrows the input when there are none, which is the common case.
 */
-fn strip_sgr(s: &str) -> Cow<'_, str> {
+pub fn strip_sgr(s: &str) -> Cow<'_, str> {
     if !s.contains(ESC) {
         return Cow::Borrowed(s);
     }
@@ -56,7 +66,7 @@ escape codes. Wide characters (CJK, most emoji) count as 2 columns and
 combining / zero-width characters as 0.
 */
 #[inline]
-fn visible_len(s: &str) -> usize {
+pub fn visible_len(s: &str) -> usize {
     strip_sgr(s).width()
 }
 
@@ -68,12 +78,21 @@ fn line_capacity(widths: &[usize], sep: &str) -> usize {
 
 /// Append one padded cell, preceded by [COL_SEP] unless it is the first column.
 #[inline]
-fn push_cell(line: &mut String, col: usize, item: &str, vis_len: usize, width: usize) {
+fn push_cell(line: &mut String, col: usize, item: &str, vis_len: usize, width: usize, aligns: &[Align]) {
     if col > 0 {
         line.push_str(COL_SEP);
     }
-    line.push_str(item);
-    line.extend(repeat_n(' ', width.saturating_sub(vis_len)));
+    let padding = repeat_n(' ', width.saturating_sub(vis_len));
+    match aligns.get(col).copied().unwrap_or_default() {
+        Align::Left => {
+            line.push_str(item);
+            line.extend(padding);
+        }
+        Align::Right => {
+            line.extend(padding);
+            line.push_str(item);
+        }
+    }
 }
 
 /**
@@ -85,24 +104,31 @@ fn format_row(
     row_lens: &[usize],
     widths: &[usize],
     missing: Option<(&str, usize)>,
+    aligns: &[Align],
 ) -> String {
     let mut line: String = String::with_capacity(line_capacity(widths, COL_SEP));
 
     for (col, (item, &vis_len)) in row.iter().zip(row_lens).enumerate() {
-        push_cell(&mut line, col, item, vis_len, widths[col]);
+        push_cell(&mut line, col, item, vis_len, widths[col], aligns);
     }
 
     // Pad with `missing` value(s) if the row has too few items: one per absent column
     if let Some((missing, missing_len)) = missing {
         for (col, &width) in widths.iter().enumerate().skip(row.len()) {
-            push_cell(&mut line, col, missing, missing_len, width);
+            push_cell(&mut line, col, missing, missing_len, width, aligns);
         }
     }
     line
 }
 
 /// Core tabulation function
-fn tabulate(data: &[Vec<String>], hdr: bool, out: &mut Vec<String>, missing: Option<&str>) {
+fn tabulate(
+    data: &[Vec<String>],
+    hdr: bool,
+    out: &mut Vec<String>,
+    missing: Option<&str>,
+    aligns: &[Align],
+) {
     // Visible length of every item, computed once and reused for the padding
     let lens: Vec<Vec<usize>> = data
         .iter()
@@ -124,7 +150,7 @@ fn tabulate(data: &[Vec<String>], hdr: bool, out: &mut Vec<String>, missing: Opt
     // Format each row with appropriate padding
     let start_index: usize = if hdr {
         // Format headers with a separator line
-        out.push(format_row(&data[0], &lens[0], &widths, missing));
+        out.push(format_row(&data[0], &lens[0], &widths, missing, aligns));
         let mut separator: String = String::with_capacity(line_capacity(&widths, HDR_SEP));
         for (col, &width) in widths.iter().enumerate() {
             if col > 0 {
@@ -139,7 +165,7 @@ fn tabulate(data: &[Vec<String>], hdr: bool, out: &mut Vec<String>, missing: Opt
     };
 
     for (row, row_lens) in data.iter().zip(&lens).skip(start_index) {
-        out.push(format_row(row, row_lens, &widths, missing));
+        out.push(format_row(row, row_lens, &widths, missing, aligns));
     }
 }
 
@@ -154,6 +180,33 @@ Format a collection of rows as a table for printing.
   * Vec of Strings containing the formatted table
 */
 pub fn simple_tabulate<I, R, T>(data: I, headers: Option<&[&str]>) -> Vec<String>
+where
+    I: IntoIterator<Item = R>,
+    R: IntoIterator<Item = T>,
+    T: Display,
+{
+    tabulate_aligned(data, headers, &[])
+}
+
+/**
+As [simple_tabulate], each column on the side `aligns` names for it:
+numbers read best to the right. A column past the end of `aligns` is to
+the left; a header is on its column's side.
+
+```
+use miniutils::{tabulate_aligned, Align};
+
+let rows = [["eth0", "1500", "12"], ["lo", "65536", "7"]];
+let out = tabulate_aligned(rows, Some(&["if", "mtu", "errs"]), &[Align::Left, Align::Right, Align::Right]);
+assert_eq!(out, [
+    "if   |   mtu | errs",
+    "-----+-------+-----",
+    "eth0 |  1500 |   12",
+    "lo   | 65536 |    7",
+]);
+```
+*/
+pub fn tabulate_aligned<I, R, T>(data: I, headers: Option<&[&str]>, aligns: &[Align]) -> Vec<String>
 where
     I: IntoIterator<Item = R>,
     R: IntoIterator<Item = T>,
@@ -177,7 +230,7 @@ where
         return formatted;
     }
 
-    tabulate(&data_rows, headers.is_some(), &mut formatted, None);
+    tabulate(&data_rows, headers.is_some(), &mut formatted, None, aligns);
     formatted
 }
 
@@ -227,7 +280,7 @@ where
         return formatted;
     }
 
-    tabulate(&data_rows, headers.is_some(), &mut formatted, Some(missing));
+    tabulate(&data_rows, headers.is_some(), &mut formatted, Some(missing), &[]);
     formatted
 }
 
@@ -277,6 +330,24 @@ mod tests {
     fn test_wide_chars_align() {
         let out: Vec<String> = simple_tabulate(vec![vec!["名前", "x"], vec!["ab", "y"]], None);
         assert_eq!(out, ["名前 | x", "ab   | y"]);
+    }
+
+    #[test]
+    fn test_tabulate_aligned() {
+        let rows = vec![vec![RED, "1", "x"], vec!["ab", "22222", "名前"]];
+        let aligns = [Align::Right, Align::Right];
+        let out: Vec<String> = tabulate_aligned(rows, Some(&HDRS_3), &aligns);
+        // the third column has no alignment given: left
+        assert_eq!(
+            out,
+            [
+                "  a |     b | c   ".to_string(),
+                "----+-------+-----".to_string(),
+                format!("{RED} |     1 | x   "),
+                " ab | 22222 | 名前".to_string(),
+            ]
+        );
+        assert_eq!(strip_sgr(RED), "red");
     }
 
     #[test]

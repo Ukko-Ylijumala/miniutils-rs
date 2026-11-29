@@ -35,7 +35,9 @@ use std::{
 };
 pub use strtobytes::{str_to_bytes, str_to_bytes_64};
 #[cfg(feature = "tabulator")]
-pub use tabulator::{simple_tabulate, tabulate_with_missing};
+pub use tabulator::{
+    simple_tabulate, strip_sgr, tabulate_aligned, tabulate_with_missing, visible_len, Align,
+};
 #[cfg(feature = "testtree")]
 pub use testtree::{
     Counts, CreateOpts, EntryKind, FileSize, NameFn, Plan, PlannedEntry, Special, SpecialNameFn,

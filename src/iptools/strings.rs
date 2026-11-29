@@ -25,3 +25,4 @@ pub(crate) static ERR_CIDR_INV_ADDR: &str = "invalid IP address in CIDR";
 pub(crate) static ERR_CIDR_INV_PRE: &str = "invalid prefix in CIDR";
 pub(crate) static ERR_CIDR_INV_V4: &str = "invalid IPv4 prefix in CIDR";
 pub(crate) static ERR_CIDR_INV_V6: &str = "invalid IPv6 prefix in CIDR";
+pub(crate) static ERR_CIDR_HOST_BITS: &str = "CIDR has host bits set";

@@ -18,7 +18,7 @@ use strings::*;
 
 pub use addresses::*;
 pub use collapsing::*;
-pub use structs::{Cidr, IpFam, IpIterator, IpRange};
+pub use structs::{netmask_v4, netmask_v6, prefix_of_mask, Cidr, IpFam, IpIterator, IpRange};
 
 pub(crate) const IPV4_BITS: u8 = 32;
 pub(crate) const IPV6_BITS: u8 = 128;
@@ -53,6 +53,8 @@ pub enum AddressError {
     InvalidV4Prefix(u8),
     /// prefix is > 128
     InvalidV6Prefix(u8),
+    /// the address has bits set past the prefix ([Cidr::parse_strict])
+    HostBitsSet(String),
 }
 
 impl fmt::Display for AddressError {
@@ -105,6 +107,9 @@ impl fmt::Display for AddressError {
             }
             AddressError::InvalidV6Prefix(prefix) => {
                 write!(f, "{ERR_CIDR_INV_V6}: '{prefix}'")
+            }
+            AddressError::HostBitsSet(cidr) => {
+                write!(f, "{ERR_CIDR_HOST_BITS}: '{cidr}'")
             }
         }
     }

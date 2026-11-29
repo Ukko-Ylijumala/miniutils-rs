@@ -10,7 +10,7 @@ use super::{
 use std::{
     fmt,
     iter::FusedIterator,
-    net::IpAddr,
+    net::{IpAddr, Ipv4Addr, Ipv6Addr},
     str::FromStr,
 };
 
@@ -109,6 +109,56 @@ impl Cidr {
         matches!(self.addr, IpAddr::V6(_))
     }
 
+    /// The netmask of the prefix: `255.255.255.0` for a `/24`.
+    pub fn netmask(&self) -> IpAddr {
+        match self.addr {
+            IpAddr::V4(_) => IpAddr::V4(Ipv4Addr::from(netmask_v4(self.prefix))),
+            IpAddr::V6(_) => IpAddr::V6(Ipv6Addr::from(netmask_v6(self.prefix))),
+        }
+    }
+
+    /// The first address of the block: [addr](Cidr::addr) with the bits past the prefix cleared.
+    pub fn network(&self) -> IpAddr {
+        match self.addr {
+            IpAddr::V4(a) => IpAddr::V4(Ipv4Addr::from(u32::from(a) & netmask_v4(self.prefix))),
+            IpAddr::V6(a) => IpAddr::V6(Ipv6Addr::from(u128::from(a) & netmask_v6(self.prefix))),
+        }
+    }
+
+    /// Whether the address has bits set past the prefix: `10.0.0.1/24` does, `10.0.0.0/24` does not.
+    pub fn has_host_bits(&self) -> bool {
+        self.network() != self.addr
+    }
+
+    /// This block with its address made the network address: `10.0.0.1/24` as `10.0.0.0/24`.
+    pub fn normalized(&self) -> Cidr {
+        Cidr { addr: self.network(), prefix: self.prefix }
+    }
+
+    /// Whether `ip` is in the block. An address of the other family never is.
+    pub fn contains(&self, ip: IpAddr) -> bool {
+        match (self.addr, ip) {
+            (IpAddr::V4(_), IpAddr::V4(_)) | (IpAddr::V6(_), IpAddr::V6(_)) => {
+                Cidr { addr: ip, prefix: self.prefix }.network() == self.network()
+            }
+            _ => false,
+        }
+    }
+
+    /**
+    As [from_str](Cidr::from_str), but an address with bits set past the
+    prefix is an error ([AddressError::HostBitsSet]) where `from_str`
+    takes it as given: for input where `10.0.0.1/24` is more likely a
+    typo than a way to write `10.0.0.0/24`.
+    */
+    pub fn parse_strict(s: &str) -> Result<Self, AddressError> {
+        let cidr: Cidr = s.parse()?;
+        match cidr.has_host_bits() {
+            true => Err(AddressError::HostBitsSet(s.trim().into())),
+            false => Ok(cidr),
+        }
+    }
+
     /**
     Returns an iterator over all [IpAddr]s in the CIDR range.
 
@@ -192,6 +242,35 @@ impl FromStr for Cidr {
 
         Ok(Cidr { addr, prefix })
     }
+}
+
+/// The IPv4 netmask of `prefix` as a number: `0xffff_ff00` for 24. A prefix past 32 is 32.
+pub fn netmask_v4(prefix: u8) -> u32 {
+    match prefix.min(IPV4_BITS) {
+        0 => 0,
+        prefix => u32::MAX << (IPV4_BITS - prefix),
+    }
+}
+
+/// The IPv6 netmask of `prefix` as a number. A prefix past 128 is 128.
+pub fn netmask_v6(prefix: u8) -> u128 {
+    match prefix.min(IPV6_BITS) {
+        0 => 0,
+        prefix => u128::MAX << (IPV6_BITS - prefix),
+    }
+}
+
+/**
+The prefix length a netmask stands for: 24 for `255.255.255.0`. [None]
+when it is not a netmask, its ones not all before its zeros
+(`255.0.255.0`).
+*/
+pub fn prefix_of_mask(mask: IpAddr) -> Option<u8> {
+    let (ones, zeros, bits): (u32, u32, u32) = match mask {
+        IpAddr::V4(m) => (u32::from(m).leading_ones(), u32::from(m).trailing_zeros(), IPV4_BITS as u32),
+        IpAddr::V6(m) => (u128::from(m).leading_ones(), u128::from(m).trailing_zeros(), IPV6_BITS as u32),
+    };
+    (ones + zeros == bits).then_some(ones as u8)
 }
 
 /* -------------------------------------------------------------------------- */
@@ -366,7 +445,61 @@ impl FusedIterator for IpIterator {}
 #[cfg(test)]
 mod tests {
     use super::*;
-    use std::net::{Ipv4Addr, Ipv6Addr};
+
+    #[test]
+    fn test_masks_and_networks() {
+        let c: Cidr = "10.1.2.3/24".parse().unwrap();
+        assert_eq!(c.netmask().to_string(), "255.255.255.0");
+        assert_eq!(c.network().to_string(), "10.1.2.0");
+        assert!(c.has_host_bits());
+        assert_eq!(c.normalized().to_string(), "10.1.2.0/24");
+        assert!(!c.normalized().has_host_bits());
+        assert!(c.contains("10.1.2.255".parse().unwrap()));
+        assert!(!c.contains("10.1.3.0".parse().unwrap()));
+        assert!(!c.contains("::1".parse().unwrap()));
+
+        let v6: Cidr = "2001:db8::1/32".parse().unwrap();
+        assert_eq!(v6.netmask().to_string(), "ffff:ffff::");
+        assert_eq!(v6.network().to_string(), "2001:db8::");
+        assert!(v6.contains("2001:db8:ffff::1".parse().unwrap()));
+        assert!(!v6.contains("2001:db9::".parse().unwrap()));
+
+        // the whole space and a single host
+        let all: Cidr = "1.2.3.4/0".parse().unwrap();
+        assert_eq!((all.netmask().to_string(), all.network().to_string()), ("0.0.0.0".into(), "0.0.0.0".into()));
+        assert!(all.contains("255.255.255.255".parse().unwrap()));
+        let host: Cidr = "1.2.3.4".parse().unwrap();
+        assert!(!host.has_host_bits() && host.contains(host.addr));
+        assert_eq!((netmask_v4(0), netmask_v4(32), netmask_v4(99)), (0, u32::MAX, u32::MAX));
+        assert_eq!((netmask_v6(0), netmask_v6(128), netmask_v6(1)), (0, u128::MAX, 1 << 127));
+    }
+
+    #[test]
+    fn test_parse_strict() {
+        assert_eq!(Cidr::parse_strict("10.0.0.0/24").unwrap().to_string(), "10.0.0.0/24");
+        assert_eq!(Cidr::parse_strict(" 10.0.0.1 ").unwrap().prefix, 32);
+        assert_eq!(Cidr::parse_strict("2001:db8::/32").unwrap().prefix, 32);
+        let err: AddressError = Cidr::parse_strict("10.0.0.1/24").unwrap_err();
+        assert_eq!(err, AddressError::HostBitsSet("10.0.0.1/24".into()));
+        assert!(err.to_string().contains("host bits"));
+        assert!(Cidr::parse_strict("2001:db8::1/32").is_err());
+        assert!(Cidr::parse_strict("10.0.0.0/33").is_err());
+    }
+
+    #[test]
+    fn test_prefix_of_mask() {
+        for prefix in 0..=32u8 {
+            let mask = IpAddr::V4(Ipv4Addr::from(netmask_v4(prefix)));
+            assert_eq!(prefix_of_mask(mask), Some(prefix));
+        }
+        for prefix in 0..=128u8 {
+            let mask = IpAddr::V6(Ipv6Addr::from(netmask_v6(prefix)));
+            assert_eq!(prefix_of_mask(mask), Some(prefix));
+        }
+        for bad in ["255.0.255.0", "0.0.0.1", "255.255.255.253", "ffff::1"] {
+            assert_eq!(prefix_of_mask(bad.parse().unwrap()), None, "{bad}");
+        }
+    }
 
     const TEST_V4: &str = "192.168.1.0/30";
     const TEST_V6: &str = "::/126";

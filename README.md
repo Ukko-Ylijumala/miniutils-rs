@@ -65,9 +65,9 @@ default-features = false
 features = ["iptools"]
 ```
 
-Releases are tagged `vX.Y.Z`; use `tag = "v0.3.7"` instead of `version` to pin one exactly.
+Releases are tagged `vX.Y.Z`; use `tag = "v0.3.8"` instead of `version` to pin one exactly.
 
-Requires Rust 1.88 or newer.
+Requires Rust 1.89 or newer.
 
 ## Basic Usage
 
@@ -97,6 +97,15 @@ Contributions are welcome! Please feel free to submit a Pull Request.
 
 ## Version History
 
+- 0.3.8: The helpers the applications each had a copy of
+    - `RateTracker`, `Backoff`, `Capped`, `LockFile`, `ScratchDir`, `TapReader` / `read_chunks` / `read_full`
+    - `miniutils::host` (`hostname`, `kernel_release`, `OsRelease`, `CpuInfo`) and `miniutils::procfs` (`status_field`, `rss_bytes`, `pid_alive`, `ProcStat`), std alone
+    - `miniutils::osname`: non-UTF-8 file names as `str`, one to one
+    - `to_hex` / `from_hex`, `commas` / `group_digits`, `ellipsize_end` / `ellipsize_start`
+    - `users` feature (not in default): accounts and groups by name or number, `is_root`
+    - iptools: `Cidr::netmask` / `network` / `contains` / `parse_strict`, `netmask_v4` / `netmask_v6`, `prefix_of_mask`
+    - tabulator: `tabulate_aligned` with `Align::Right` columns; `strip_sgr` and `visible_len` are public
+    - minimum supported Rust version is 1.89 (`File::try_lock`)
 - 0.3.7: Files written whole or not at all
     - `AtomicFile`: a buffered `Write` staged beside its destination, synced and renamed over it on `commit` (Unix); `replacing` writes through a symlink and keeps an existing file's permissions and owner
     - `write_atomic` in one go, `commit_unsynced` without the syncs, `staged_pid` for the staging files a kill left

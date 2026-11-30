@@ -87,6 +87,18 @@ impl LockFile {
         Ok(Self { file, path: path.to_path_buf() })
     }
 
+    /**
+    As [acquire](LockFile::acquire), but the file is left as it was: no
+    pid is written. For a lock nobody asks the holder of, and for a file
+    that is locked for what it holds.
+    */
+    pub fn acquire_unstamped(path: impl AsRef<Path>) -> io::Result<Self> {
+        let path: &Path = path.as_ref();
+        let file: File = open(path)?;
+        file.lock()?;
+        Ok(Self { file, path: path.to_path_buf() })
+    }
+
     /// The pid the lock file at `path` holds: who took the lock last, still holding it or not.
     pub fn holder(path: impl AsRef<Path>) -> Option<u32> {
         read_to_string(path).ok()?.trim().parse().ok()
@@ -99,6 +111,15 @@ impl LockFile {
     /// The locked file: its modification time is when the lock was taken.
     pub fn file(&self) -> &File {
         &self.file
+    }
+
+    /**
+    The locked file itself, for a holder that keeps a [File]: the lock
+    is held for as long as that file is open, and goes when it is
+    dropped.
+    */
+    pub fn into_file(self) -> File {
+        self.file
     }
 }
 
@@ -118,6 +139,7 @@ fn stamp(file: &mut File) -> io::Result<()> {
 
 #[cfg(test)]
 mod tests {
+    use std::fs;
     use std::sync::mpsc::channel;
     use std::thread;
     use std::time::Duration;
@@ -163,5 +185,19 @@ mod tests {
         drop(first);
         rx.recv_timeout(Duration::from_secs(10)).expect("taken once free");
         waiter.join().unwrap();
+    }
+
+    #[test]
+    fn the_file_keeps_the_lock() {
+        let tmp = TempDir::new().unwrap();
+        let path: PathBuf = tmp.path().join("lock");
+        // no pid goes into a file locked for what it holds
+        fs::write(&path, "kept\n").unwrap();
+        let file: File = LockFile::acquire_unstamped(&path).unwrap().into_file();
+        assert_eq!(fs::read_to_string(&path).unwrap(), "kept\n");
+        assert!(matches!(LockFile::try_acquire(&path).unwrap(), Locked::HeldBy(None)));
+        drop(file);
+        let lock: LockFile = LockFile::try_acquire(&path).unwrap().ours().unwrap();
+        assert_eq!(LockFile::holder(lock.path()), Some(process::id()));
     }
 }

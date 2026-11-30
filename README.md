@@ -18,7 +18,7 @@ Always available:
     - a buffered `Write`; dropped without `commit` it leaves the destination as it was and no debris
     - `AtomicFile::replacing` writes as a shell's `>` does: through a symlink, an existing file's permissions and owner kept
     - `commit_unsynced` for files cheap to make again; `staged_pid` tells whose a staging file left by a kill was
-- **LockFile**: A lock file one process holds at a time (`flock`), its holder's pid inside; `try_acquire` says who has it, `acquire` waits
+- **LockFile**: A lock file one process holds at a time (`flock`), its holder's pid inside; `try_acquire` says who has it, `acquire` waits, `into_file` hands the locked file over
 - **read_chunks / read_full / TapReader**: A stream read to its end a buffer at a time, interrupted reads retried; a reader that shows what goes through it to a closure, for hashing on the way
 - **miniutils::osname**: Non-UTF-8 file names as `str`, losslessly and one to one (Unix): `encode_name` / `decode_name`, `encode_os` / `decode_os` / `decode_path`
 - **miniutils::host**: Who this host is, from `/proc` and `/etc` with std alone: `hostname`, `short_hostname`, `kernel_release`, `OsRelease` (shell-quoted values, `ID_LIKE`), `CpuInfo`; each also below a root directory, for tests
@@ -41,7 +41,7 @@ Behind cargo features (all but `testtree` and `users` enabled by default):
 | `filesystem` | `check_readable_dir`                                                      |
 | `iptools`    | `miniutils::iptools`: IP/CIDR/range parsing, iteration and CIDR collapsing; netmasks, `Cidr::network` / `contains` / `parse_strict` |
 | `sysinfo`    | `SysInfo` and `ProcessInfo` system/process stats, `sysinfo-printer` binary |
-| `tabulator`  | `simple_tabulate` / `tabulate_aligned` / `tabulate_with_missing` text tables (ANSI and wide-char aware), `strip_sgr`, `visible_len` |
+| `tabulator`  | `simple_tabulate` / `tabulate_aligned` / `tabulate_styled` / `tabulate_with_missing` text tables (ANSI and wide-char aware), `strip_sgr`, `visible_len` |
 | `testtree`   | `TreeSpec`: synthetic directory trees for tests and benchmarks - files, symlinks (to files, dirs, dangling, self), hardlinks, FIFOs and sockets, any (also non-UTF-8) names - listed without touching the disk (`plan`) or created in parallel (`create`) |
 | `users`      | `miniutils::users`: accounts and groups by name or number through the C library (`user_by_name`, `user_name`, `group_by_gid`, …), `is_root` (Unix, needs `libc`) |
 
@@ -97,6 +97,9 @@ Contributions are welcome! Please feel free to submit a Pull Request.
 
 ## Version History
 
+- 0.3.9: Tables without a grid, a lock handed over as its file
+    - tabulator: `TableStyle` and `tabulate_styled`: the column separator, the line under the header (or none), a side for the columns not named, line ends cut; `TableStyle::PLAIN` is a report's space-apart columns
+    - `LockFile::into_file` for a holder that keeps a `File`; `LockFile::acquire_unstamped` waits without writing a pid
 - 0.3.8: The helpers the applications each had a copy of
     - `RateTracker`, `Backoff`, `Capped`, `LockFile`, `ScratchDir`, `TapReader` / `read_chunks` / `read_full`
     - `miniutils::host` (`hostname`, `kernel_release`, `OsRelease`, `CpuInfo`) and `miniutils::procfs` (`status_field`, `rss_bytes`, `pid_alive`, `ProcStat`), std alone

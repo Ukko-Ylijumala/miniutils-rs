@@ -59,7 +59,8 @@ use std::{
 pub use strtobytes::{str_to_bytes, str_to_bytes_64};
 #[cfg(feature = "tabulator")]
 pub use tabulator::{
-    simple_tabulate, strip_sgr, tabulate_aligned, tabulate_with_missing, visible_len, Align,
+    simple_tabulate, strip_sgr, tabulate_aligned, tabulate_styled, tabulate_with_missing, visible_len, Align,
+    TableStyle,
 };
 #[cfg(feature = "testtree")]
 pub use testtree::{

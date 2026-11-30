@@ -10,6 +10,8 @@ const ESC: char = '\x1b';
 const COL_SEP: &str = " | ";
 /// separator between columns of the line under the header row
 const HDR_SEP: &str = "-+-";
+/// what the line under the header row is drawn with
+const HDR_RULE: char = '-';
 
 /// Which side of its column a cell's text is on.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
@@ -19,6 +21,101 @@ pub enum Align {
     Left,
     /// Text to the right, padding before it: numbers.
     Right,
+}
+
+/**
+How a table is drawn: what stands between its columns, whether a line is
+ruled under the header, which side of its column each cell is on, and
+whether the spaces a line ends in are cut. [GRID](TableStyle::GRID) is
+what [simple_tabulate] draws, [PLAIN](TableStyle::PLAIN) columns a
+space apart with nothing ruled, as a report on a terminal has them.
+
+```
+use miniutils::{tabulate_styled, Align, TableStyle};
+
+let rows = [["eth0", "1500", "12"], ["lo", "65536", "7"]];
+let style = TableStyle::PLAIN.aligns(&[Align::Left]).rest(Align::Right);
+let out = tabulate_styled(rows, Some(&["if", "mtu", "errs"]), &style);
+assert_eq!(out, [
+    "if     mtu errs",
+    "eth0  1500   12",
+    "lo   65536    7",
+]);
+```
+*/
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct TableStyle<'a> {
+    col_sep: &'a str,
+    rule: Option<(char, &'a str)>,
+    aligns: &'a [Align],
+    rest: Align,
+    trim_end: bool,
+}
+
+impl TableStyle<'static> {
+    /// Columns apart by ` | `, the header underlined with `-` and `-+-`, every cell to the left.
+    pub const GRID: Self = Self {
+        col_sep: COL_SEP,
+        rule: Some((HDR_RULE, HDR_SEP)),
+        aligns: &[],
+        rest: Align::Left,
+        trim_end: false,
+    };
+
+    /// Columns one space apart, no line under the header, every cell to the left, no spaces at a line's end.
+    pub const PLAIN: Self = Self {
+        col_sep: " ",
+        rule: None,
+        aligns: &[],
+        rest: Align::Left,
+        trim_end: true,
+    };
+}
+
+impl<'a> TableStyle<'a> {
+    /// What stands between two columns.
+    pub const fn col_sep(mut self, sep: &'a str) -> Self {
+        self.col_sep = sep;
+        self
+    }
+
+    /**
+    A line under the header: `fill` under each column, `junction` under
+    the column separator (as wide as it, to keep the columns in line).
+    */
+    pub const fn rule(mut self, fill: char, junction: &'a str) -> Self {
+        self.rule = Some((fill, junction));
+        self
+    }
+
+    /// No line under the header.
+    pub const fn no_rule(mut self) -> Self {
+        self.rule = None;
+        self
+    }
+
+    /// The side of each column, from the first; one past the end of `aligns` is on the [rest](Self::rest) side.
+    pub const fn aligns(mut self, aligns: &'a [Align]) -> Self {
+        self.aligns = aligns;
+        self
+    }
+
+    /// The side of every column [aligns](Self::aligns) does not name.
+    pub const fn rest(mut self, align: Align) -> Self {
+        self.rest = align;
+        self
+    }
+
+    /// Whether the spaces a line ends in are cut: they pad the last column when it is to the left.
+    pub const fn trim_end(mut self, trim: bool) -> Self {
+        self.trim_end = trim;
+        self
+    }
+
+    /// The side column `col` is on.
+    fn align_of(&self, col: usize) -> Align {
+        self.aligns.get(col).copied().unwrap_or(self.rest)
+    }
 }
 
 /**
@@ -76,14 +173,14 @@ fn line_capacity(widths: &[usize], sep: &str) -> usize {
     widths.iter().sum::<usize>() + sep.len() * widths.len().saturating_sub(1)
 }
 
-/// Append one padded cell, preceded by [COL_SEP] unless it is the first column.
+/// Append one padded cell, preceded by the style's column separator unless it is the first column.
 #[inline]
-fn push_cell(line: &mut String, col: usize, item: &str, vis_len: usize, width: usize, aligns: &[Align]) {
+fn push_cell(line: &mut String, col: usize, item: &str, vis_len: usize, width: usize, style: &TableStyle) {
     if col > 0 {
-        line.push_str(COL_SEP);
+        line.push_str(style.col_sep);
     }
     let padding = repeat_n(' ', width.saturating_sub(vis_len));
-    match aligns.get(col).copied().unwrap_or_default() {
+    match style.align_of(col) {
         Align::Left => {
             line.push_str(item);
             line.extend(padding);
@@ -104,19 +201,22 @@ fn format_row(
     row_lens: &[usize],
     widths: &[usize],
     missing: Option<(&str, usize)>,
-    aligns: &[Align],
+    style: &TableStyle,
 ) -> String {
-    let mut line: String = String::with_capacity(line_capacity(widths, COL_SEP));
+    let mut line: String = String::with_capacity(line_capacity(widths, style.col_sep));
 
     for (col, (item, &vis_len)) in row.iter().zip(row_lens).enumerate() {
-        push_cell(&mut line, col, item, vis_len, widths[col], aligns);
+        push_cell(&mut line, col, item, vis_len, widths[col], style);
     }
 
     // Pad with `missing` value(s) if the row has too few items: one per absent column
     if let Some((missing, missing_len)) = missing {
         for (col, &width) in widths.iter().enumerate().skip(row.len()) {
-            push_cell(&mut line, col, missing, missing_len, width, aligns);
+            push_cell(&mut line, col, missing, missing_len, width, style);
         }
+    }
+    if style.trim_end {
+        line.truncate(line.trim_end_matches(' ').len());
     }
     line
 }
@@ -127,7 +227,7 @@ fn tabulate(
     hdr: bool,
     out: &mut Vec<String>,
     missing: Option<&str>,
-    aligns: &[Align],
+    style: &TableStyle,
 ) {
     // Visible length of every item, computed once and reused for the padding
     let lens: Vec<Vec<usize>> = data
@@ -150,22 +250,24 @@ fn tabulate(
     // Format each row with appropriate padding
     let start_index: usize = if hdr {
         // Format headers with a separator line
-        out.push(format_row(&data[0], &lens[0], &widths, missing, aligns));
-        let mut separator: String = String::with_capacity(line_capacity(&widths, HDR_SEP));
-        for (col, &width) in widths.iter().enumerate() {
-            if col > 0 {
-                separator.push_str(HDR_SEP);
+        out.push(format_row(&data[0], &lens[0], &widths, missing, style));
+        if let Some((fill, junction)) = style.rule {
+            let mut separator: String = String::with_capacity(line_capacity(&widths, junction));
+            for (col, &width) in widths.iter().enumerate() {
+                if col > 0 {
+                    separator.push_str(junction);
+                }
+                separator.extend(repeat_n(fill, width));
             }
-            separator.extend(repeat_n('-', width));
+            out.push(separator);
         }
-        out.push(separator);
         1
     } else {
         0
     };
 
     for (row, row_lens) in data.iter().zip(&lens).skip(start_index) {
-        out.push(format_row(row, row_lens, &widths, missing, aligns));
+        out.push(format_row(row, row_lens, &widths, missing, style));
     }
 }
 
@@ -212,6 +314,18 @@ where
     R: IntoIterator<Item = T>,
     T: Display,
 {
+    tabulate_styled(data, headers, &TableStyle::GRID.aligns(aligns))
+}
+
+/**
+As [simple_tabulate], drawn the way `style` says: see [TableStyle].
+*/
+pub fn tabulate_styled<I, R, T>(data: I, headers: Option<&[&str]>, style: &TableStyle) -> Vec<String>
+where
+    I: IntoIterator<Item = R>,
+    R: IntoIterator<Item = T>,
+    T: Display,
+{
     let mut data_rows: Vec<Vec<String>> = Vec::new();
     let mut formatted: Vec<String> = Vec::new();
 
@@ -230,7 +344,7 @@ where
         return formatted;
     }
 
-    tabulate(&data_rows, headers.is_some(), &mut formatted, None, aligns);
+    tabulate(&data_rows, headers.is_some(), &mut formatted, None, style);
     formatted
 }
 
@@ -280,7 +394,7 @@ where
         return formatted;
     }
 
-    tabulate(&data_rows, headers.is_some(), &mut formatted, Some(missing), &[]);
+    tabulate(&data_rows, headers.is_some(), &mut formatted, Some(missing), &TableStyle::GRID);
     formatted
 }
 
@@ -330,6 +444,27 @@ mod tests {
     fn test_wide_chars_align() {
         let out: Vec<String> = simple_tabulate(vec![vec!["名前", "x"], vec!["ab", "y"]], None);
         assert_eq!(out, ["名前 | x", "ab   | y"]);
+    }
+
+    #[test]
+    fn test_tabulate_styled() {
+        let rows = vec![vec!["ab", "1", "x"], vec![RED, "22222", "名前"], vec!["c", "3", ""]];
+        // the first column named, the others on the side of the rest
+        let plain = TableStyle::PLAIN.aligns(&[Align::Left]).rest(Align::Right);
+        let out: Vec<String> = tabulate_styled(rows.clone(), Some(&HDRS_3), &plain);
+        assert_eq!(out, ["a       b    c", "ab      1    x", &format!("{RED} 22222 名前"), "c       3"]);
+        // everything to the left: the last column's padding is cut
+        let out: Vec<String> = tabulate_styled(rows.clone(), None, &TableStyle::PLAIN.col_sep("  "));
+        assert_eq!(out, ["ab   1      x", &format!("{RED}  22222  名前"), "c    3"]);
+        // a rule of the caller's, and the grid is what simple_tabulate draws
+        let ruled = TableStyle::PLAIN.rule('=', " ").trim_end(false);
+        let out: Vec<String> = tabulate_styled(vec![vec![1, 22]], Some(&HDRS_2), &ruled);
+        assert_eq!(out, ["a b ", "= ==", "1 22"]);
+        assert_eq!(
+            tabulate_styled(rows.clone(), Some(&HDRS_3), &TableStyle::GRID),
+            simple_tabulate(rows, Some(&HDRS_3))
+        );
+        assert_eq!(TableStyle::GRID.no_rule().rule('-', "-+-"), TableStyle::GRID);
     }
 
     #[test]

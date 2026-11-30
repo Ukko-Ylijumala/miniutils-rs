@@ -65,7 +65,7 @@ default-features = false
 features = ["iptools"]
 ```
 
-Releases are tagged `vX.Y.Z`; use `tag = "v0.3.8"` instead of `version` to pin one exactly.
+Releases are tagged `vX.Y.Z`; use `tag = "v0.3.9"` instead of `version` to pin one exactly.
 
 Requires Rust 1.89 or newer.
 

@@ -22,7 +22,7 @@ Always available:
 - **read_chunks / read_full / TapReader**: A stream read to its end a buffer at a time, interrupted reads retried; a reader that shows what goes through it to a closure, for hashing on the way
 - **miniutils::osname**: Non-UTF-8 file names as `str`, losslessly and one to one (Unix): `encode_name` / `decode_name`, `encode_os` / `decode_os` / `decode_path`
 - **miniutils::host**: Who this host is, from `/proc` and `/etc` with std alone: `hostname`, `short_hostname`, `kernel_release`, `OsRelease` (shell-quoted values, `ID_LIKE`), `CpuInfo`; each also below a root directory, for tests
-- **miniutils::procfs**: `status_field` (kB as bytes), `rss_bytes` / `rss_peak_bytes`, `pid_alive`, `comm`, `ProcStat` (a `stat` line, the command name cut safely)
+- **miniutils::procfs**: `status_field` (kB as bytes), `rss_bytes` / `rss_peak_bytes`, `pid_alive`, `comm`, `ProcStat` (a `stat` line, the command name cut safely), `unescape_mount` (a mount table field's `\040` escapes undone)
 - **RateTracker**: Per-second rates of cumulative counters between reads, by key: no rate on the first read, after too long a gap or when a counter went backwards
 - **Backoff**: A retry delay doubling up to a ceiling, starting over after a session that lasted, with optional jitter
 - **Capped**: A queue of the last N items, the oldest dropped by `push`
@@ -65,7 +65,7 @@ default-features = false
 features = ["iptools"]
 ```
 
-Releases are tagged `vX.Y.Z`; use `tag = "v0.3.9"` instead of `version` to pin one exactly.
+Releases are tagged `vX.Y.Z`; use `tag = "v0.3.10"` instead of `version` to pin one exactly.
 
 Requires Rust 1.89 or newer.
 
@@ -97,6 +97,7 @@ Contributions are welcome! Please feel free to submit a Pull Request.
 
 ## Version History
 
+- 0.3.10: `procfs::unescape_mount`, the octal escapes of a mount table field undone; zfsdev and squawk each had one
 - 0.3.9: Tables without a grid, a lock handed over as its file
     - tabulator: `TableStyle` and `tabulate_styled`: the column separator, the line under the header (or none), a side for the columns not named, line ends cut; `TableStyle::PLAIN` is a report's space-apart columns
     - `LockFile::into_file` for a holder that keeps a `File`; `LockFile::acquire_unstamped` waits without writing a pid

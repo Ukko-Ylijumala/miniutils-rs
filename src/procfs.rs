@@ -3,8 +3,9 @@
 /*!
 What a process reads about itself and its neighbours from `/proc`, with
 nothing but std: the `Name:   1234 kB` fields of a status file, this
-process's resident set, whether a pid is alive, and the fields of a
-`stat` line ([ProcStat]).
+process's resident set, whether a pid is alive, the fields of a
+`stat` line ([ProcStat]), and a mount table's field with its escapes
+undone ([unescape_mount]).
 
 ```no_run
 use miniutils::procfs::{rss_bytes, rss_peak_bytes, ProcStat};
@@ -29,6 +30,8 @@ const KB: &str = "kB";
 
 /// `PF_KTHREAD` of the kernel's `sched.h`: the task is a kernel thread.
 const PF_KTHREAD: u64 = 0x0020_0000;
+/// A mount table escape: a backslash and three octal digits.
+const MOUNT_ESCAPE_LEN: usize = 4;
 /// How many fields of a `stat` line follow the command name, up to the last one read here (`starttime`).
 const STAT_FIELDS_READ: usize = 20;
 
@@ -83,6 +86,46 @@ pub fn pid_alive(pid: u32) -> bool {
 pub fn comm(pid: u32) -> Option<String> {
     let text: String = read_to_string(format!("{PROC}/{pid}/comm")).ok()?;
     Some(text.trim_end_matches('\n').to_string())
+}
+
+/**
+A field of a mount table (`/proc/mounts`, `/proc/self/mountinfo`,
+`/proc/swaps`) with its octal escapes undone: the kernel writes a space
+as `\040`, a tab as `\011`, a newline as `\012` and a backslash as
+`\134`, so a field never holds what separates fields. Bytes, as a path
+need not be UTF-8. What is not an escape stays as written: a backslash
+before fewer than three octal digits, or before three that are past a
+byte (`\400` and up).
+
+```
+use miniutils::procfs::unescape_mount;
+
+assert_eq!(unescape_mount(br"/media/my\040disk"), b"/media/my disk");
+assert_eq!(unescape_mount(br"plain\04"), br"plain\04");
+```
+*/
+pub fn unescape_mount(field: &[u8]) -> Vec<u8> {
+    let mut out: Vec<u8> = Vec::with_capacity(field.len());
+    let mut i: usize = 0;
+    while i < field.len() {
+        let octal: Option<&[u8]> = field
+            .get(i + 1..i + MOUNT_ESCAPE_LEN)
+            .filter(|digits| field[i] == b'\\' && digits.iter().all(|d| (b'0'..=b'7').contains(d)));
+        // three octal digits reach 511
+        let escaped: Option<u8> = octal
+            .and_then(|digits| u8::try_from(digits.iter().fold(0u16, |v, &d| v * 8 + u16::from(d - b'0'))).ok());
+        match escaped {
+            Some(byte) => {
+                out.push(byte);
+                i += MOUNT_ESCAPE_LEN;
+            }
+            None => {
+                out.push(field[i]);
+                i += 1;
+            }
+        }
+    }
+    out
 }
 
 /* ######################################################################### */
@@ -191,6 +234,19 @@ mod tests {
         // too short, or no name
         assert_eq!(ProcStat::parse("1 (init) S 0 1"), None);
         assert_eq!(ProcStat::parse("garbage"), None);
+    }
+
+    #[test]
+    fn a_mount_tables_escapes() {
+        assert_eq!(unescape_mount(br"a\040b\134c\011"), b"a b\\c\t");
+        assert_eq!(unescape_mount(b"plain"), b"plain");
+        assert_eq!(unescape_mount(b""), b"");
+        // the largest byte; a name need not be UTF-8
+        assert_eq!(unescape_mount(br"\377"), [0xff]);
+        // not an escape: too short, not octal, or past a byte
+        for kept in [&br"x\04"[..], br"\08x", br"\+12", br"\400", br"\777", br"end\"] {
+            assert_eq!(unescape_mount(kept), kept);
+        }
     }
 
     #[test]
